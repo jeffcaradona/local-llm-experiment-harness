@@ -43,18 +43,40 @@ function evaluate({ text, reasoning, finishReason }, target) {
 }
 
 function summarize(rows, runs) {
+  if (!Number.isSafeInteger(runs) || runs <= 0) {
+    throw new Error('Invalid summary input: runs must be a positive safe integer');
+  }
+  if (!Array.isArray(rows) || rows.length !== runs) {
+    throw new Error(`Invalid summary input: rows must contain exactly ${runs} attempts`);
+  }
+  if (rows.some((row) => typeof row.pass !== 'boolean')) {
+    throw new Error('Invalid summary input: every row must have a boolean pass value');
+  }
   const passCount = rows.filter((r) => r.pass).length;
   const truncatedCount = rows.filter((r) => r.truncated).length;
   const lengths = rows.map((r) => r.reasoningLength).filter((v) => typeof v === 'number');
   const avgReasoningLength = lengths.length
     ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)
     : null;
-  return { passCount, truncatedCount, avgReasoningLength, runs, passRate: passCount / runs };
+  const passRate = passCount / rows.length;
+  if (!Number.isFinite(passRate) || passRate < 0 || passRate > 1) {
+    throw new Error('Invalid summary result: passRate must be a finite number from 0 through 1');
+  }
+  return { passCount, truncatedCount, avgReasoningLength, runs: rows.length, passRate };
+}
+
+function validateConfig({ targets }) {
+  targets.forEach((target, index) => {
+    if (!Number.isSafeInteger(target) || target < 0) {
+      throw new Error(`Invalid configuration: targets[${index}] must be a non-negative safe integer`);
+    }
+  });
 }
 
 // One explicit workload, with no registration or module-loading framework.
 export const greetingWorkload = {
   id: 'greeting',
+  validateConfig,
   loadTemplates,
   promptFor,
   evaluate,

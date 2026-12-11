@@ -7,6 +7,9 @@ let calls = 0;
 // Preload only in the CLI compatibility tests. Replacing fetch here lets the
 // real CLI write artifacts without contacting a model or opening a socket.
 globalThis.fetch = async (url, options) => {
+  if (process.env.HARNESS_TEST_SCENARIO === 'forbid-provider-calls') {
+    throw new Error('Unexpected provider request during configuration validation');
+  }
   if (String(url).endsWith('/api/tags')) {
     if (process.env.HARNESS_TEST_SCENARIO === 'unavailable') {
       throw new Error('Mock provider unavailable');

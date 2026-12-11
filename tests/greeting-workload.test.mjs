@@ -47,3 +47,10 @@ test('greeting summary includes failed calls and excludes unavailable reasoning 
     passCount: 0, truncatedCount: 0, avgReasoningLength: null, runs: 1, passRate: 0,
   });
 });
+
+test('greeting summary rejects invalid run counts and mismatched row counts', () => {
+  assert.throws(() => workload.summarize([], 0), /runs must be a positive safe integer/);
+  assert.throws(() => workload.summarize([], 1), /rows must contain exactly 1 attempts/);
+  assert.throws(() => workload.summarize([{ pass: true }], 2), /rows must contain exactly 2 attempts/);
+  assert.throws(() => workload.summarize([{ pass: 1 }], 1), /every row must have a boolean pass value/);
+});

@@ -35,11 +35,14 @@ async function setup(t) {
 }
 
 function mockProvider(t, generate) {
+  let requests = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests++;
     if (url.endsWith('/api/tags')) return Response.json({ models: [] });
     assert.equal(url, 'http://fixture.invalid/v1/chat/completions');
     return generate(JSON.parse(options.body));
   });
+  return () => requests;
 }
 
 const reply = (text) => Response.json({ choices: [{ message: { content: text }, finish_reason: 'stop' }] });
@@ -99,6 +102,16 @@ test('runner accepts another workload and awaits checkpoints and presentation ca
   assert.equal('wordCount' in result.report.results[0], false);
   assert.deepEqual(result.report.matrix.map((row) => row.passRate), [0.5, 0]);
   assert.deepEqual(result.report.failingConditions, [result.report.matrix[1]]);
+});
+
+test('runner rejects invalid numeric configuration before discovery or artifact creation', async (t) => {
+  const args = await setup(t);
+  args.config.runsPerCondition = 0;
+  const providerRequests = mockProvider(t, () => reply('yes'));
+
+  await assert.rejects(runExperiment(args), /Invalid configuration: runsPerCondition/);
+  assert.equal(providerRequests(), 0);
+  assert.deepEqual(await readdir(args.config.outDir), []);
 });
 
 test('runner invocations keep their results separate and need no presentation callbacks', async (t) => {

@@ -58,7 +58,7 @@ async function runHarness(t, { env = {}, templates, args = ['1'], defaults = fal
       throw err;
     });
     const report = files.length ? JSON.parse(await readFile(join(outDir, files[0]), 'utf8')) : null;
-    return { ...child, report };
+    return { ...child, report, artifactCount: files.length };
   }
   assert.equal(child.stderr, '', `unexpected CLI error: ${child.stderr}`);
   const files = await readdir(outDir);
@@ -71,7 +71,7 @@ async function runHarness(t, { env = {}, templates, args = ['1'], defaults = fal
   assert.equal(report.workload, 'greeting');
   const { scriptHash, harnessHash, sourceHashes } = report;
   assert.deepEqual({ scriptHash, harnessHash, sourceHashes }, await sourceIdentity());
-  return { ...child, report };
+  return { ...child, report, artifactCount: files.length };
 }
 
 test('v2.5 defaults and original prompt wording remain reproducible', async (t) => {
@@ -97,6 +97,76 @@ test('v2.5 defaults and original prompt wording remain reproducible', async (t) 
   assert.equal(report.results[0].prompt, 'Write a greeting with a 10-word count');
   assert.equal(report.results[50].prompt, 'Write a greeting with ten words');
   assert.equal(report.results[120].prompt, 'Write a greeting with eight words');
+});
+
+test('invalid numeric configuration fails before provider discovery or artifact creation', async (t) => {
+  const invalidCases = [
+    { name: 'zero runs', args: ['0'], field: 'runsPerCondition' },
+    { name: 'nonnumeric runs', args: ['not-a-number'], field: 'runsPerCondition' },
+    { name: 'infinite runs', args: ['Infinity'], field: 'runsPerCondition' },
+    { name: 'fractional runs', args: ['1.5'], field: 'runsPerCondition' },
+    { name: 'negative runs', args: ['-1'], field: 'runsPerCondition' },
+    { name: 'NaN threshold', env: { THRESHOLD: 'NaN' }, field: 'threshold' },
+    { name: 'infinite threshold', env: { THRESHOLD: 'Infinity' }, field: 'threshold' },
+    { name: 'threshold below zero', env: { THRESHOLD: '-0.1' }, field: 'threshold' },
+    { name: 'threshold above one', env: { THRESHOLD: '1.1' }, field: 'threshold' },
+    { name: 'empty targets', env: { TARGETS: '' }, field: 'targets' },
+    { name: 'blank target entry', env: { TARGETS: '2,,4' }, field: 'targets[1]' },
+    { name: 'nonnumeric target', env: { TARGETS: '2,NaN' }, field: 'targets[1]' },
+    { name: 'fractional target', env: { TARGETS: '2,1.5' }, field: 'targets[1]' },
+    { name: 'negative target', env: { TARGETS: '2,-1' }, field: 'targets[1]' },
+    { name: 'empty temperatures', env: { TEMPERATURES: '' }, field: 'temperatures' },
+    { name: 'NaN temperature', env: { TEMPERATURES: 'NaN' }, field: 'temperatures[0]' },
+    { name: 'infinite temperature', env: { TEMPERATURES: 'Infinity' }, field: 'temperatures[0]' },
+    { name: 'empty max-token list', env: { MAX_TOKENS_LIST: '' }, field: 'maxTokensList' },
+    { name: 'nonnumeric max tokens', env: { MAX_TOKENS_LIST: 'NaN' }, field: 'maxTokensList[0]' },
+    { name: 'infinite max tokens', env: { MAX_TOKENS_LIST: 'Infinity' }, field: 'maxTokensList[0]' },
+    { name: 'zero max tokens', env: { MAX_TOKENS_LIST: '0' }, field: 'maxTokensList[0]' },
+    { name: 'fractional max tokens', env: { MAX_TOKENS_LIST: '1.5' }, field: 'maxTokensList[0]' },
+    { name: 'nonnumeric base seed', env: { BASE_SEED: 'NaN' }, field: 'baseSeed' },
+    { name: 'fractional base seed', env: { BASE_SEED: '1.5' }, field: 'baseSeed' },
+    { name: 'generated seed overflow', args: ['2'], env: { BASE_SEED: String(Number.MAX_SAFE_INTEGER) }, field: 'baseSeed + runsPerCondition - 1' },
+    { name: 'nonnumeric timeout', env: { TIMEOUT_MS: 'NaN' }, field: 'timeoutMs' },
+    { name: 'zero timeout', env: { TIMEOUT_MS: '0' }, field: 'timeoutMs' },
+    { name: 'negative timeout', env: { TIMEOUT_MS: '-1' }, field: 'timeoutMs' },
+    { name: 'fractional timeout', env: { TIMEOUT_MS: '1.5' }, field: 'timeoutMs' },
+    { name: 'timeout above Node limit', env: { TIMEOUT_MS: '2147483648' }, field: 'timeoutMs' },
+  ];
+
+  for (const invalidCase of invalidCases) {
+    const { status, stderr, artifactCount } = await runHarness(t, {
+      args: invalidCase.args,
+      env: { ...invalidCase.env, HARNESS_TEST_SCENARIO: 'forbid-provider-calls' },
+    });
+    assert.equal(status, 2, invalidCase.name);
+    assert.match(stderr, new RegExp(`Invalid configuration: ${invalidCase.field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), invalidCase.name);
+    assert.doesNotMatch(stderr, /Unexpected provider request/, invalidCase.name);
+    assert.equal(artifactCount, 0, invalidCase.name);
+  }
+});
+
+test('threshold endpoints remain valid and retain verdict semantics', async (t) => {
+  for (const [threshold, expectedStatus] of [['0', 0], ['1', 1]]) {
+    const { status, report } = await runHarness(t, {
+      args: ['1'],
+      env: { TARGETS: '3', THRESHOLD: threshold },
+    });
+    assert.equal(status, expectedStatus);
+    assert.equal(report.params.threshold, Number(threshold));
+    assert.equal(report.matrix[0].passRate, 0);
+    assert.equal(report.failingConditions.length, expectedStatus);
+  }
+});
+
+test('zero remains a valid greeting target', async (t) => {
+  const { status, report } = await runHarness(t, {
+    args: ['1'],
+    env: { TARGETS: '0', THRESHOLD: '0.5' },
+  });
+  assert.equal(status, 1);
+  assert.equal(report.matrix[0].target, 0);
+  assert.equal(report.matrix[0].passRate, 0);
+  assert.equal(report.failingConditions.length, 1);
 });
 
 test('sweep order, seed reset, substitutions, and model request parameters are preserved', async (t) => {

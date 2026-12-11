@@ -53,7 +53,7 @@
 //        THRESHOLD             (default 0.8) — min acceptable pass rate per condition
 //        TIMEOUT_MS            (default 180000) — per-call timeout
 
-import { runExperiment } from './src/harness/runner.mjs';
+import { runExperiment, validateExperimentConfig } from './src/harness/runner.mjs';
 import { sourceIdentity } from './src/harness/source-hash.mjs';
 import { greetingWorkload } from './workloads/greeting/workload.mjs';
 
@@ -63,9 +63,15 @@ const MODEL = process.env.MODEL ?? 'nemotron-3-nano:4b';
 const OUT_DIR = process.env.OUT_DIR ?? './results';
 const RUNS_PER_CONDITION = Number(process.argv[2] ?? 10);
 
-const TARGETS = (process.env.TARGETS ?? '10,8').split(',').map(Number);
-const TEMPERATURES = (process.env.TEMPERATURES ?? '0').split(',').map(Number);
-const MAX_TOKENS_LIST = (process.env.MAX_TOKENS_LIST ?? '3200').split(',').map(Number);
+function parseNumericList(value) {
+  const entries = value.split(',');
+  if (entries.length === 1 && entries[0].trim() === '') return [];
+  return entries.map((entry) => entry.trim() === '' ? Number.NaN : Number(entry));
+}
+
+const TARGETS = parseNumericList(process.env.TARGETS ?? '10,8');
+const TEMPERATURES = parseNumericList(process.env.TEMPERATURES ?? '0');
+const MAX_TOKENS_LIST = parseNumericList(process.env.MAX_TOKENS_LIST ?? '3200');
 const PROMPT_TEMPLATES_FILE = process.env.PROMPT_TEMPLATES_FILE ?? './prompt-templates.txt';
 const BASE_SEED = Number(process.env.BASE_SEED ?? 1);
 const THRESHOLD = Number(process.env.THRESHOLD ?? 0.8);
@@ -83,11 +89,28 @@ function printAttempt(row) {
 }
 
 async function main() {
+  const convergenceApiKey = PROVIDER === 'convergence' ? process.env.CONVERGENCE_API_KEY?.trim() : undefined;
+  const config = {
+    harness: 'greeting-harness-v2.5',
+    baseUrl: BASE_URL,
+    convergenceApiKey,
+    model: MODEL,
+    outDir: OUT_DIR,
+    runsPerCondition: RUNS_PER_CONDITION,
+    targets: TARGETS,
+    temperatures: TEMPERATURES,
+    maxTokensList: MAX_TOKENS_LIST,
+    promptTemplatesFile: PROMPT_TEMPLATES_FILE,
+    baseSeed: BASE_SEED,
+    threshold: THRESHOLD,
+    timeoutMs: TIMEOUT_MS,
+  };
+  validateExperimentConfig(config, greetingWorkload);
+
   if (PROVIDER !== 'ollama' && PROVIDER !== 'convergence') {
     throw new Error('PROVIDER must be ollama or convergence');
   }
 
-  const convergenceApiKey = PROVIDER === 'convergence' ? process.env.CONVERGENCE_API_KEY?.trim() : undefined;
   if (PROVIDER === 'convergence' && !convergenceApiKey) {
     throw new Error('CONVERGENCE_API_KEY is required when PROVIDER=convergence');
   }
@@ -97,21 +120,7 @@ async function main() {
 
   const identity = await sourceIdentity();
   const { report, artifactPath, allPassed } = await runExperiment({
-    config: {
-      harness: 'greeting-harness-v2.5',
-      baseUrl: BASE_URL,
-      convergenceApiKey,
-      model: MODEL,
-      outDir: OUT_DIR,
-      runsPerCondition: RUNS_PER_CONDITION,
-      targets: TARGETS,
-      temperatures: TEMPERATURES,
-      maxTokensList: MAX_TOKENS_LIST,
-      promptTemplatesFile: PROMPT_TEMPLATES_FILE,
-      baseSeed: BASE_SEED,
-      threshold: THRESHOLD,
-      timeoutMs: TIMEOUT_MS,
-    },
+    config,
     workload: greetingWorkload,
     identity,
     onTemplates(templates) {

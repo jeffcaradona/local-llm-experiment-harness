@@ -105,6 +105,15 @@ An empty or missing template file selects the original single template. Other
 supported environment variables are `MODEL`, `OUT_DIR`, `BASE_SEED`, `THRESHOLD`,
 and `TIMEOUT_MS`; defaults are documented in `greeting-harness-v2.5.mjs`.
 
+Numeric configuration is validated before model discovery or artifact creation.
+The positional run count must be a positive safe integer; `TARGETS` must be a
+nonempty comma-separated list of nonnegative safe integers; `TEMPERATURES` must
+contain finite numbers; and `MAX_TOKENS_LIST` must contain positive safe
+integers. `BASE_SEED` and every generated seed must be safe integers,
+`THRESHOLD` must be in the range 0 through 1, and `TIMEOUT_MS` must be an
+integer from 1 through 2147483647. Invalid numeric configuration exits with
+status `2` before contacting the provider or creating an artifact.
+
 Each invocation creates an initial incomplete JSON artifact under `results/`
 before the first generation, checkpoints after every attempt, and marks the
 artifact complete after the sweep. A response passes when its whitespace-delimited
@@ -231,6 +240,7 @@ A workload is a plain object with the following members:
 | Member | Contract |
 | --- | --- |
 | `id` | Workload identity recorded in the artifact. |
+| `validateConfig(config)` (optional) | Rejects workload-specific configuration before provider discovery or artifact creation. |
 | `loadTemplates(path)` | Returns or resolves to `{ templates, source }`. |
 | `promptFor(template, target)` | Returns the prompt string. |
 | `evaluate(response, target)` | Returns synchronous evaluation fields, including `pass` and `failureReason`; a pass has a null reason. |

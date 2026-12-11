@@ -11,12 +11,11 @@
     "experiment:greeting": "node greeting-harness-v2.5.mjs",
     "analyze": "node src/analysis/analyze-results.mjs",
     "test": "node --test",
-    "coverage": "c8 --reporter=lcov --reporter=text  node --test",
+    "coverage": "npx c8 --reporter=lcov --reporter=text  node --test",
     "lint": "eslint ."
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "c8": "^12.0.0",
+    "@eslint/js": "^10.0.1",  
     "eslint": "^10"
   }
 }

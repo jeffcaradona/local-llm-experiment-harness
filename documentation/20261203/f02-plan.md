@@ -29,6 +29,7 @@ These are inherited, test-protected semantics (`tests/provider.test.mjs` "missin
 - Malformed telemetry/usage validation — audit observation O02; the producer/consumer telemetry rejection policy is documented separately and out of F02 scope.
 - F03 discovery timeout policy, F04–F05 classifier numerics, F06 analysis pass/error contradiction.
 - Retry logic, streaming support, multi-choice handling, or any provider-abstraction framework.
+- Sparse-array acceptance in `requireNonemptyArray` — a configuration-validation gap for direct runner callers, backlogged in [ISSUES.md](../../ISSUES.md), not a response-contract concern.
 
 ## Response contract
 

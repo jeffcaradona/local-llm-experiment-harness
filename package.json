@@ -11,7 +11,8 @@
     "experiment:greeting": "node greeting-harness-v2.5.mjs",
     "analyze": "node src/analysis/analyze-results.mjs",
     "test": "node --test",
-    "coverage": "npx c8 --reporter=lcov --reporter=text  node --test",
+    "coverage": "node -e \"fs.mkdirSync('coverage',{recursive:true})\" && node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info",
+    "coverage:html": "npx @lcov-viewer/cli lcov -o coverage/lcov-report coverage/lcov.info",
     "lint": "eslint ."
   },
   "devDependencies": {

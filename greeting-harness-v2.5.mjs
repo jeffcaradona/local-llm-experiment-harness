@@ -41,6 +41,8 @@
 //
 // Usage: node greeting-harness-v2.5.mjs [runsPerCondition]
 // Env:   BASE_URL              (default https://redshift:11434/v1)
+//        PROVIDER              (default ollama; use convergence for the gateway)
+//        CONVERGENCE_API_KEY   (required when PROVIDER=convergence)
 //        MODEL                 (default nemotron-3-nano:4b)
 //        OUT_DIR               (default ./results)
 //        TARGETS               (default "10,8") — 10 = known failure, 8 = control
@@ -56,6 +58,7 @@ import { sourceIdentity } from './src/harness/source-hash.mjs';
 import { greetingWorkload } from './workloads/greeting/workload.mjs';
 
 const BASE_URL = process.env.BASE_URL ?? 'https://redshift:11434/v1';
+const PROVIDER = process.env.PROVIDER ?? 'ollama';
 const MODEL = process.env.MODEL ?? 'nemotron-3-nano:4b';
 const OUT_DIR = process.env.OUT_DIR ?? './results';
 const RUNS_PER_CONDITION = Number(process.argv[2] ?? 10);
@@ -80,11 +83,24 @@ function printAttempt(row) {
 }
 
 async function main() {
+  if (PROVIDER !== 'ollama' && PROVIDER !== 'convergence') {
+    throw new Error('PROVIDER must be ollama or convergence');
+  }
+
+  const convergenceApiKey = PROVIDER === 'convergence' ? process.env.CONVERGENCE_API_KEY?.trim() : undefined;
+  if (PROVIDER === 'convergence' && !convergenceApiKey) {
+    throw new Error('CONVERGENCE_API_KEY is required when PROVIDER=convergence');
+  }
+  if (PROVIDER === 'convergence' && new URL(BASE_URL).origin !== 'https://api.convergence.irrational.cc') {
+    throw new Error('BASE_URL must use https://api.convergence.irrational.cc for the Convergence provider');
+  }
+
   const identity = await sourceIdentity();
   const { report, artifactPath, allPassed } = await runExperiment({
     config: {
       harness: 'greeting-harness-v2.5',
       baseUrl: BASE_URL,
+      convergenceApiKey,
       model: MODEL,
       outDir: OUT_DIR,
       runsPerCondition: RUNS_PER_CONDITION,

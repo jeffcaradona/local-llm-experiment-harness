@@ -13,10 +13,10 @@ function* experimentConditions({ targets, temperatures, maxTokensList }, templat
   }
 }
 
-async function executeAttempt({ baseUrl, model, timeoutMs, condition, workload }) {
+async function executeAttempt({ baseUrl, convergenceApiKey, model, timeoutMs, condition, workload }) {
   const { target, temperature, maxTokens, prompt, seed } = condition;
   const { response, error, elapsedMs } = await callModelAttempt({
-    baseUrl, model, timeoutMs, prompt, temperature, seed, maxTokens,
+    baseUrl, convergenceApiKey, model, timeoutMs, prompt, temperature, seed, maxTokens,
   });
   if (response) {
     const evaluation = workload.evaluate(response, target);
@@ -40,11 +40,11 @@ async function executeAttempt({ baseUrl, model, timeoutMs, condition, workload }
 // Keep CLI configuration, source identity, and presentation with the caller.
 export async function runExperiment({ config, workload, identity, onTemplates, onAttempt, onMatrix }) {
   const {
-    harness, baseUrl, model, outDir, runsPerCondition, targets, temperatures,
+    harness, baseUrl, convergenceApiKey, model, outDir, runsPerCondition, targets, temperatures,
     maxTokensList, promptTemplatesFile, baseSeed, threshold, timeoutMs,
   } = config;
   const startedAt = new Date().toISOString();
-  const modelDigest = await getModelDigest({ baseUrl, model });
+  const modelDigest = convergenceApiKey ? null : await getModelDigest({ baseUrl, model });
   const { templates, source: templatesSource } = await workload.loadTemplates(promptTemplatesFile);
   await onTemplates?.(templates);
 
@@ -84,7 +84,7 @@ export async function runExperiment({ config, workload, identity, onTemplates, o
     for (let runIndex = 0; runIndex < runsPerCondition; runIndex++) {
       const condition = { ...dimensions, prompt, seed: baseSeed + runIndex, run: runIndex + 1 };
       // Keep model attempts sequential to preserve experiment order and avoid concurrent provider load.
-      const row = await executeAttempt({ baseUrl, model, timeoutMs, condition, workload });
+      const row = await executeAttempt({ baseUrl, convergenceApiKey, model, timeoutMs, condition, workload });
       // Finish presentation before recording this row or starting the next attempt.
       await onAttempt?.(row);
       conditionResults.push(row);

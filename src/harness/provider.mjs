@@ -10,7 +10,8 @@ export async function getModelDigest({ baseUrl, model }) {
   return match?.digest ?? null;
 }
 
-export async function callModel({ baseUrl, model, timeoutMs, prompt, temperature, seed, maxTokens }) {
+export async function callModel({ baseUrl, convergenceApiKey, model, timeoutMs, prompt, temperature, seed, maxTokens }) {
+  const headers = { 'Content-Type': 'application/json' };
   const body = {
     model,
     messages: [{ role: 'user', content: prompt }],
@@ -18,11 +19,15 @@ export async function callModel({ baseUrl, model, timeoutMs, prompt, temperature
     temperature,
     seed,
     max_tokens: maxTokens,
-    options: { num_predict: maxTokens },
   };
+  if (convergenceApiKey) {
+    headers.Authorization = `Bearer ${convergenceApiKey}`;
+  } else {
+    body.options = { num_predict: maxTokens };
+  }
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
